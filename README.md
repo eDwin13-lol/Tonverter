@@ -2,6 +2,17 @@
 
 High-speed, 100% in-browser video converter with built-in **Google Drive** integration. Pick videos straight from Google Drive, paste public Drive links, or drop local files — convert them directly on your device with zero server uploads.
 
+## Screenshots
+
+### Main Dashboard
+![Tonverter main dashboard](docs/screenshots/dashboard.png)
+
+### Advanced Conversion Settings
+![Tonverter advanced settings panel](docs/screenshots/advanced-settings.png)
+
+### Built-In Setup & Usage Tutorial
+![Tonverter interactive tutorial modal](docs/screenshots/tutorial-modal.png)
+
 ## Features
 
 - **100% Client-Side Conversion:** Runs inside a dedicated Web Worker using **Mediabunny** (fast remuxing & hardware-accelerated WebCodecs) with automatic fallback to **FFmpeg.wasm** (`@ffmpeg/ffmpeg`) for broad format/codec compatibility.
