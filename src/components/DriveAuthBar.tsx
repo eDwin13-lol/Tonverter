@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cloud, LogOut, Settings, CheckCircle2, AlertCircle } from 'lucide-react';
+import { BookOpen, Cloud, LogOut, Settings, CheckCircle2, AlertCircle } from 'lucide-react';
+import { TutorialModal } from './TutorialModal';
 import {
   clearSavedGoogleCredentials,
   hasRequiredDriveCredentials,
@@ -27,11 +28,16 @@ export function DriveAuthBar({
   onCredentialsChange,
 }: DriveAuthBarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const tutorialDialogRef = useRef<HTMLDialogElement>(null);
   const [formState, setFormState] = useState<GoogleCredentials>(credentials);
 
   useEffect(() => {
     setFormState(credentials);
   }, [credentials]);
+
+  const openTutorial = () => {
+    tutorialDialogRef.current?.showModal();
+  };
 
   const openSettings = () => {
     setFormState(credentials);
@@ -95,6 +101,15 @@ export function DriveAuthBar({
               {authError}
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={openTutorial}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold tracking-wide text-zinc-200 transition hover:bg-zinc-800 hover:text-white"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-indigo-400" />
+            TUTORIAL
+          </button>
 
           {isConnected ? (
             <div className="flex items-center gap-2">
@@ -239,6 +254,8 @@ export function DriveAuthBar({
           </div>
         </form>
       </dialog>
+
+      <TutorialModal dialogRef={tutorialDialogRef} onOpenSettings={openSettings} />
     </>
   );
 }
