@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadDriveFile, uploadDriveFileResumable } from '../driveTransfer';
+import {
+  downloadDriveFile,
+  downloadPublicDriveFile,
+  uploadDriveFileResumable,
+} from '../driveTransfer';
 
 describe('driveTransfer', () => {
   afterEach(() => {
@@ -86,5 +90,27 @@ describe('driveTransfer', () => {
     await expect(
       downloadDriveFile('file-123', 'sample.mkv', 'video/x-matroska', 'bad-token', 100),
     ).rejects.toThrow('Drive download failed (401)');
+  });
+
+  it('downloads a public Drive file using an API key without an Authorization header', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(new Uint8Array([9, 8, 7]), {
+        status: 200,
+        headers: { 'Content-Length': '3' },
+      }),
+    );
+
+    const file = await downloadPublicDriveFile(
+      'public-123',
+      'public.mp4',
+      'video/mp4',
+      'api-key-xyz',
+      3,
+    );
+
+    expect(file.name).toBe('public.mp4');
+    expect(file.size).toBe(3);
+    expect(fetchMock.mock.calls[0][0]).toContain('key=api-key-xyz');
+    expect(fetchMock.mock.calls[0][1]?.headers).toBeUndefined();
   });
 });

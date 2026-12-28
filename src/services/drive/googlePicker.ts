@@ -8,6 +8,8 @@ export interface DriveVideoFile {
   sizeBytes: number;
   parents?: string[];
   webViewLink?: string;
+  /** True when added from a pasted public link and fetched via API key instead of OAuth. */
+  isPublicLink?: boolean;
 }
 
 interface PickerDoc {

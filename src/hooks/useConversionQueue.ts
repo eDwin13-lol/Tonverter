@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   downloadDriveFile,
+  downloadPublicDriveFile,
   uploadDriveFileResumable,
   type UploadedDriveFile,
 } from '../services/drive/driveTransfer';
@@ -63,7 +64,7 @@ export function triggerBrowserDownload(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function useConversionQueue(accessToken: string | null) {
+export function useConversionQueue(accessToken: string | null, apiKey: string | null = null) {
   const [jobs, setJobs] = useState<ConversionJob[]>([]);
   const jobsRef = useRef<ConversionJob[]>([]);
   const activeDownloadsRef = useRef(0);
@@ -72,10 +73,15 @@ export function useConversionQueue(accessToken: string | null) {
   const workerRef = useRef<Worker | null>(null);
   const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
   const accessTokenRef = useRef<string | null>(accessToken);
+  const apiKeyRef = useRef<string | null>(apiKey);
 
   useEffect(() => {
     accessTokenRef.current = accessToken;
   }, [accessToken]);
+
+  useEffect(() => {
+    apiKeyRef.current = apiKey;
+  }, [apiKey]);
 
   const updateJob = useCallback((id: string, patch: Partial<ConversionJob>) => {
     setJobs((prev) => {
@@ -161,8 +167,20 @@ export function useConversionQueue(accessToken: string | null) {
       }
 
       if (job.source === 'drive' && job.driveFile) {
+        const isPublicLink = Boolean(job.driveFile.isPublicLink);
         const token = accessTokenRef.current;
-        if (!token) {
+        const currentApiKey = apiKeyRef.current?.trim() || null;
+
+        if (isPublicLink && !currentApiKey) {
+          updateJob(job.id, {
+            status: 'failed',
+            failedStage: 'download',
+            error: 'Google API Key is required to download public Drive links. Configure it in Settings.',
+          });
+          continue;
+        }
+
+        if (!isPublicLink && !token) {
           updateJob(job.id, {
             status: 'failed',
             failedStage: 'download',
@@ -178,19 +196,33 @@ export function useConversionQueue(accessToken: string | null) {
         updateJob(job.id, {
           status: 'downloading',
           stagePercent: 0,
-          statusMessage: 'Downloading from Google Drive…',
+          statusMessage: isPublicLink
+            ? 'Downloading public link from Google Drive…'
+            : 'Downloading from Google Drive…',
           error: undefined,
         });
 
-        downloadDriveFile(
-          job.driveFile.id,
-          job.driveFile.name,
-          job.driveFile.mimeType,
-          token,
-          job.driveFile.sizeBytes,
-          (p) => updateJob(job.id, { stagePercent: p.percent }),
-          controller.signal,
-        )
+        const downloadPromise = isPublicLink
+          ? downloadPublicDriveFile(
+              job.driveFile.id,
+              job.driveFile.name,
+              job.driveFile.mimeType,
+              currentApiKey!,
+              job.driveFile.sizeBytes,
+              (p) => updateJob(job.id, { stagePercent: p.percent }),
+              controller.signal,
+            )
+          : downloadDriveFile(
+              job.driveFile.id,
+              job.driveFile.name,
+              job.driveFile.mimeType,
+              token!,
+              job.driveFile.sizeBytes,
+              (p) => updateJob(job.id, { stagePercent: p.percent }),
+              controller.signal,
+            );
+
+        downloadPromise
           .then((downloadedFile) => {
             updateJob(job.id, {
               localFile: downloadedFile,
@@ -235,8 +267,11 @@ export function useConversionQueue(accessToken: string | null) {
               triggerBrowserDownload(convertedBlob, output.outputFileName);
             }
 
+            const isPublicLink = Boolean(nextConvert.driveFile?.isPublicLink);
             const shouldUpload =
-              nextConvert.source === 'drive' && nextConvert.autoUploadToDrive;
+              nextConvert.source === 'drive' &&
+              nextConvert.autoUploadToDrive &&
+              (!isPublicLink || Boolean(accessTokenRef.current));
 
             updateJob(nextConvert.id, {
               convertedBlob,

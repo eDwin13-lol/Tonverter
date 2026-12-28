@@ -13,7 +13,8 @@ export interface UploadedDriveFile {
 const UPLOAD_CHUNK_SIZE = 8 * 1024 * 1024; // 8 MiB chunks (multiple of 256 KiB required by Drive)
 
 /**
- * Streams a file from Google Drive via `alt=media` and reports byte-level progress.
+ * Streams a file from Google Drive via `alt=media` using an OAuth access token
+ * and reports byte-level progress.
  */
 export async function downloadDriveFile(
   fileId: string,
@@ -28,8 +29,56 @@ export async function downloadDriveFile(
     fileId,
   )}?alt=media&supportsAllDrives=true`;
 
+  return streamDriveDownload(
+    url,
+    { Authorization: `Bearer ${accessToken}` },
+    fileName,
+    mimeType,
+    expectedSizeBytes,
+    onProgress,
+    signal,
+  );
+}
+
+/**
+ * Streams a publicly shared ("Anyone with the link") file from Google Drive
+ * via `alt=media&key=API_KEY` without requiring OAuth.
+ */
+export async function downloadPublicDriveFile(
+  fileId: string,
+  fileName: string,
+  mimeType: string,
+  apiKey: string,
+  expectedSizeBytes: number,
+  onProgress?: (progress: TransferProgress) => void,
+  signal?: AbortSignal,
+): Promise<File> {
+  const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+    fileId,
+  )}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey.trim())}`;
+
+  return streamDriveDownload(
+    url,
+    undefined,
+    fileName,
+    mimeType,
+    expectedSizeBytes,
+    onProgress,
+    signal,
+  );
+}
+
+async function streamDriveDownload(
+  url: string,
+  headers: HeadersInit | undefined,
+  fileName: string,
+  mimeType: string,
+  expectedSizeBytes: number,
+  onProgress?: (progress: TransferProgress) => void,
+  signal?: AbortSignal,
+): Promise<File> {
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers,
     signal,
   });
 

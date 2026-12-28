@@ -6,6 +6,10 @@ import { JobList } from './components/JobList';
 import { useConversionQueue } from './hooks/useConversionQueue';
 import { getGoogleCredentials, type GoogleCredentials } from './services/drive/credentials';
 import {
+  extractDriveFileId,
+  fetchPublicDriveFileMetadata,
+} from './services/drive/driveLink';
+import {
   isSessionValid,
   requestDriveAccessToken,
   revokeDriveAccessToken,
@@ -19,6 +23,8 @@ export function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isPickingDrive, setIsPickingDrive] = useState(false);
+  const [isAddingLink, setIsAddingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [options, setOptions] = useState<ConversionOptions>({
@@ -30,7 +36,7 @@ export function App() {
 
   const validToken = isSessionValid(session) ? session.accessToken : null;
   const { jobs, enqueueDriveFiles, enqueueLocalFiles, retryJob, removeJob, clearCompleted } =
-    useConversionQueue(validToken);
+    useConversionQueue(validToken, credentials.apiKey || null);
 
   const handleConnect = useCallback(async () => {
     setAuthError(null);
@@ -82,6 +88,32 @@ export function App() {
     validToken,
   ]);
 
+  const handleAddDriveLink = useCallback(
+    async (rawUrl: string): Promise<boolean> => {
+      setLinkError(null);
+      const fileId = extractDriveFileId(rawUrl);
+      if (!fileId) {
+        setLinkError(
+          'Enter a valid Google Drive file link (e.g. https://drive.google.com/file/d/.../view).',
+        );
+        return false;
+      }
+
+      setIsAddingLink(true);
+      try {
+        const file = await fetchPublicDriveFileMetadata(fileId, credentials.apiKey);
+        enqueueDriveFiles([file], options, autoUploadToDrive, autoDownloadLocally);
+        return true;
+      } catch (err) {
+        setLinkError(err instanceof Error ? err.message : 'Failed to load public Drive link.');
+        return false;
+      } finally {
+        setIsAddingLink(false);
+      }
+    },
+    [autoDownloadLocally, autoUploadToDrive, credentials.apiKey, enqueueDriveFiles, options],
+  );
+
   const handleLocalFiles = useCallback(
     (files: File[]) => {
       enqueueLocalFiles(files, options);
@@ -114,7 +146,12 @@ export function App() {
         <SourcePicker
           isDriveConnected={Boolean(validToken)}
           isPickingDrive={isPickingDrive}
+          isAddingLink={isAddingLink}
+          hasApiKey={Boolean(credentials.apiKey.trim())}
+          linkError={linkError}
           onPickFromDrive={handlePickFromDrive}
+          onAddDriveLink={handleAddDriveLink}
+          onClearLinkError={() => setLinkError(null)}
           onLocalFilesSelected={handleLocalFiles}
         />
 
